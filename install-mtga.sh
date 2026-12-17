@@ -6,8 +6,9 @@
 #   1. Makes sure the Bottles Flatpak is installed.
 #   2. Creates a 64-bit bottle with the "Gaming" environment
 #      (DXVK, VKD3D-Proton, d3dx9, d3dcompiler_43/47, core fonts, mono, gecko).
-#   3. Downloads the latest official MTG Arena installer from Wizards of the Coast.
+#   3. Downloads the official MTG Arena installer from Wizards of the Coast.
 #   4. Runs the installer inside the bottle and registers the launcher as a program.
+#      The launcher downloads the game and keeps it up to date.
 #
 # Configuration (environment variables):
 #   BOTTLE_NAME  Name of the bottle to create      (default: MTGA)
@@ -24,7 +25,7 @@ RUNNER="${RUNNER:-protosoda-11.0-3}"
 PROGRAM_NAME="MTG Arena"
 
 FLATPAK_ID="com.usebottles.bottles"
-VERSION_URL="https://mtgarena.downloads.wizards.com/Live/Windows64/version"
+INSTALLER_URL="https://mtgarena.downloads.wizards.com/Live/Windows64/MTGAInstaller.exe"
 LAUNCHER_SUBPATH="drive_c/Program Files/Wizards of the Coast/MTGA/MTGALauncher/MTGALauncher.exe"
 
 # ---------------------------------------------------------------------------
@@ -108,29 +109,19 @@ create_bottle() {
 }
 
 download_installer() {
-  local version_json installer_url
-  info "Looking up the latest MTG Arena installer..."
-  version_json="$(curl -fsSL "$VERSION_URL")" || die "Could not reach $VERSION_URL"
-
-  installer_url="$(sed -n 's/.*"CurrentInstallerURL": *"\([^"]*\)".*/\1/p' <<<"$version_json" | head -n1)"
-  [[ -n "$installer_url" ]] || die "Could not find the installer URL in the version manifest."
-
   # Download inside the bottle, so the Bottles sandbox can always read it.
   local installers_dir="$BOTTLE_PATH/drive_c/installers"
   mkdir -p "$installers_dir"
-  INSTALLER="$installers_dir/$(basename "$installer_url")"
+  INSTALLER="$installers_dir/MTGAInstaller.exe"
 
-  if [[ -s "$INSTALLER" ]]; then
-    info "Installer already downloaded: $(basename "$INSTALLER")"
-  else
-    info "Downloading $(basename "$installer_url")..."
-    curl -fL --progress-bar -o "$INSTALLER.part" "$installer_url"
-    mv "$INSTALLER.part" "$INSTALLER"
-  fi
+  info "Downloading the official MTG Arena installer..."
+  curl -fL --progress-bar -o "$INSTALLER.part" "$INSTALLER_URL" || die "Could not download $INSTALLER_URL"
+  mv "$INSTALLER.part" "$INSTALLER"
 }
 
 run_installer() {
   info "Running the MTG Arena installer inside the bottle..."
+  info "Complete the installer window that opens (Next > Install > Finish)."
   bottles_cli run -b "$BOTTLE_NAME" -e "$INSTALLER"
 
   # The installer may return before all files are written; give it some time.
@@ -139,7 +130,7 @@ run_installer() {
     [[ -f "$launcher" ]] && return
     sleep 2
   done
-  die "MTG Arena launcher not found at '$launcher'. The installation may have failed."
+  die "MTG Arena launcher not found at '$launcher'. Did the installer complete?"
 }
 
 register_program() {
